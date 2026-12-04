@@ -87,7 +87,7 @@
 	(net 4 "Net-(D1-A)")
 	(net 5 "Net-(D1-K)")
 	(net 6 "Net-(J1-Pin_1)")
-	(net 7 "GND")
+	(net 7 "Net-(J2-Pin_3)")
 	(net 8 "unconnected-(J2-Pin_2-Pad2)")
 	(footprint "LED_THT:LED_D1.8mm_W3.3mm_H2.4mm"
 		(layer "F.Cu")
@@ -503,7 +503,7 @@
 			(size 1 1.5)
 			(layers "F.Cu" "F.Paste" "F.Mask")
 			(roundrect_rratio 0.25)
-			(net 4 "Net-(D1-A)")
+			(net 7 "Net-(J2-Pin_3)")
 			(pintype "passive")
 			(thermal_bridge_angle 45)
 			(uuid "ee845ecd-106b-4a33-9f70-2d2e6768648b")
@@ -1087,7 +1087,7 @@
 				"In29.Cu" "In30.Cu"
 			)
 			(remove_unused_layers no)
-			(net 7 "GND")
+			(net 5 "Net-(D1-K)")
 			(pinfunction "Pin_1")
 			(pintype "passive")
 			(uuid "709aa26a-2e4c-44ee-bd1a-0228311c13da")
@@ -1119,7 +1119,7 @@
 				"In29.Cu" "In30.Cu"
 			)
 			(remove_unused_layers no)
-			(net 4 "Net-(D1-A)")
+			(net 7 "Net-(J2-Pin_3)")
 			(pinfunction "Pin_3")
 			(pintype "passive")
 			(uuid "cfca7b4a-e9cc-473d-a5c1-e0e0753e1903")
@@ -1737,7 +1737,7 @@
 			(remove_unused_layers no)
 			(net 1 "unconnected-(J1-Pin_2-Pad2)")
 			(pinfunction "Pin_2")
-			(pintype "passive")
+			(pintype "passive+no_connect")
 			(uuid "05516c35-6842-4013-8cad-5c44d9171d91")
 		)
 		(pad "3" thru_hole oval
@@ -1753,7 +1753,7 @@
 			(remove_unused_layers no)
 			(net 2 "unconnected-(J1-Pin_3-Pad3)")
 			(pinfunction "Pin_3")
-			(pintype "passive")
+			(pintype "passive+no_connect")
 			(uuid "2ababbd7-f587-40aa-9777-4e560a51d6ae")
 		)
 		(pad "4" thru_hole oval
@@ -1769,7 +1769,7 @@
 			(remove_unused_layers no)
 			(net 3 "unconnected-(J1-Pin_4-Pad4)")
 			(pinfunction "Pin_4")
-			(pintype "passive")
+			(pintype "passive+no_connect")
 			(uuid "bf7be075-b437-480d-bc79-99b137cfb9ca")
 		)
 		(model "${KICAD8_3DMODEL_DIR}/BF110-04-A-G.stp"
