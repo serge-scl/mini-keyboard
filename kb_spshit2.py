@@ -70,7 +70,7 @@ class PyramidKeyboard(QWidget):
         self.setStyleSheet("""
             QToolButton {
                 background: LightCyan2;
-                color: black;
+                color: #dfe1e5;
                 border: 1px solid #aeb8b8;
                 border-radius: 3px;
                 min-width: 28px;
@@ -79,7 +79,7 @@ class PyramidKeyboard(QWidget):
             }
             QLabel {
                 background: LightCyan2;
-                color: black;
+                color: #dfe1e5;
                 border-radius: 3px;
             }
         """)
