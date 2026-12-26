@@ -1,20 +1,24 @@
 import ast
+import csv
 import operator
 import sys
 import threading
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
+    QFileDialog,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
-    QPushButton,
-    QSplitter,
+    QMessageBox,
+    QStyle,
     QTableWidget,
     QTableWidgetItem,
+    QToolBar,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -116,6 +120,60 @@ class PyramidKeyboard(QWidget):
         self.set_active(None)
 
 
+class JoystickFrame(QWidget):
+    """Display the two joystick indicators and their associated modifiers."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        layout = QGridLayout(self)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setHorizontalSpacing(12)
+        layout.setVerticalSpacing(3)
+
+        for text, row, column in (
+            ("←", 1, 0),
+            ("shift", 0, 1),
+            ("Del", 2, 1),
+            ("Ctrl", 1, 2),
+            ("Alt", 1, 3),
+            ("Shift", 0, 4),
+            ("Enter", 2, 4),
+            ("→", 1, 5),
+        ):
+            label = QLabel(text)
+            label.setAlignment(Qt.AlignCenter)
+            layout.addWidget(label, row, column)
+
+        self.left_indicator = self._indicator()
+        self.right_indicator = self._indicator()
+        layout.addWidget(self.left_indicator, 1, 1)
+        layout.addWidget(self.right_indicator, 1, 4)
+
+    def _indicator(self):
+        indicator = QLabel("x")
+        indicator.setAlignment(Qt.AlignCenter)
+        indicator.setMinimumSize(26, 24)
+        indicator.setStyleSheet("background: LightCyan2; color: black; border-radius: 3px;")
+        return indicator
+
+    def set_left(self, active):
+        self._set_indicator(self.left_indicator, active)
+
+    def set_right(self, active):
+        self._set_indicator(self.right_indicator, active)
+
+    @staticmethod
+    def _set_indicator(indicator, active):
+        if active:
+            indicator.setText("X")
+            indicator.setStyleSheet(
+                "background: #e6c229; color: #b42318; border: 1px solid #c5a51f; border-radius: 3px;"
+            )
+        else:
+            indicator.setText("x")
+            indicator.setStyleSheet("background: LightCyan2; color: black; border-radius: 3px;")
+
+
 class SheetWithKeyboard(QMainWindow):
     hid_report_received = Signal(int)
     hid_status_changed = Signal(str)
@@ -123,7 +181,7 @@ class SheetWithKeyboard(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Sheet + Pyramid Keyboard")
-        self.resize(1100, 680)
+        self.resize(1100, 780)
         self._hid_stop = threading.Event()
         self._highlight_timer = QTimer(self)
         self._highlight_timer.setSingleShot(True)
@@ -136,48 +194,33 @@ class SheetWithKeyboard(QMainWindow):
         top_bar = QHBoxLayout()
         top_bar.addWidget(self.coord_label)
         top_bar.addWidget(self.formula_bar, 1)
+        self.formula_bar_container = QWidget()
+        self.formula_bar_container.setLayout(top_bar)
 
         self.table = QTableWidget(20, 10)
-        self.table.setHorizontalHeaderLabels([chr(65 + i) for i in range(10)])
+        self.table.setHorizontalHeaderLabels([self.column_label(i) for i in range(10)])
         self.table.setCurrentCell(0, 0)
         self.table.currentCellChanged.connect(self.on_cell_changed)
         self.table.itemChanged.connect(self.on_item_changed)
 
         self.keyboard = PyramidKeyboard()
         self.keyboard.key_pressed.connect(self.insert_character)
+        self.joysticks = JoystickFrame()
         self.hid_status = QLabel("HID: waiting for a matching device")
         self.hid_status.setWordWrap(True)
 
-        controls = QGridLayout()
-        controls.setSpacing(4)
-        for row, keys in enumerate((
-            ("Bksp", "Clear", "Enter", "Tab"),
-            ("←", "↑", "↓", "→"),
-        )):
-            for col, key in enumerate(keys):
-                button = QPushButton(key)
-                button.setFocusPolicy(Qt.NoFocus)
-                button.clicked.connect(lambda checked=False, k=key: self.handle_virtual_key(k))
-                controls.addWidget(button, row, col)
+        self._build_spreadsheet_menus()
 
-        keyboard_panel = QWidget()
-        keyboard_layout = QVBoxLayout(keyboard_panel)
-        keyboard_layout.addWidget(self.keyboard)
-        keyboard_layout.addLayout(controls)
-        keyboard_layout.addWidget(self.hid_status)
-        keyboard_layout.addStretch()
-        keyboard_panel.setMinimumWidth(300)
-
-        sheet_panel = QWidget()
-        sheet_layout = QVBoxLayout(sheet_panel)
-        sheet_layout.addLayout(top_bar)
-        sheet_layout.addWidget(self.table)
-
-        splitter = QSplitter(Qt.Horizontal)
-        splitter.addWidget(keyboard_panel)
-        splitter.addWidget(sheet_panel)
-        splitter.setSizes([350, 750])
-        self.setCentralWidget(splitter)
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(8, 6, 8, 8)
+        content_layout.setSpacing(6)
+        content_layout.addWidget(self.formula_bar_container)
+        content_layout.addWidget(self.table, 1)
+        content_layout.addWidget(self.hid_status)
+        content_layout.addWidget(self.keyboard, 0, Qt.AlignHCenter)
+        content_layout.addWidget(self.joysticks, 0, Qt.AlignHCenter)
+        self.setCentralWidget(content)
 
         self.keyboard.key_pressed.connect(lambda _: self.formula_bar.setFocus())
         self.hid_report_received.connect(self.on_hid_report)
@@ -185,12 +228,90 @@ class SheetWithKeyboard(QMainWindow):
         QApplication.instance().installEventFilter(self)
         self.start_hid_listener()
 
+    def _build_spreadsheet_menus(self):
+        file_menu = self.menuBar().addMenu("File")
+        edit_menu = self.menuBar().addMenu("Edit")
+        view_menu = self.menuBar().addMenu("View")
+        insert_menu = self.menuBar().addMenu("Insert")
+
+        new_action = self._create_action(
+            "New", self.new_sheet, QStyle.SP_FileIcon, QKeySequence.New
+        )
+        open_action = self._create_action(
+            "Open CSV...", self.open_csv, QStyle.SP_DialogOpenButton, QKeySequence.Open
+        )
+        save_action = self._create_action(
+            "Save CSV...", self.save_csv, QStyle.SP_DialogSaveButton, QKeySequence.Save
+        )
+        file_menu.addActions((new_action, open_action, save_action))
+        file_menu.addSeparator()
+        file_menu.addAction("Exit", self.close)
+
+        cut_action = self._create_action("Cut", self.cut_cell, QStyle.SP_TrashIcon, QKeySequence.Cut)
+        copy_action = self._create_action(
+            "Copy", self.copy_cells, QStyle.SP_FileDialogContentsView, QKeySequence.Copy
+        )
+        paste_action = self._create_action(
+            "Paste", self.paste_cells, QStyle.SP_DialogApplyButton, QKeySequence.Paste
+        )
+        edit_menu.addActions((cut_action, copy_action, paste_action))
+
+        self.formula_bar_action = QAction("Formula Bar", self)
+        self.formula_bar_action.setCheckable(True)
+        self.formula_bar_action.setChecked(True)
+        self.formula_bar_action.toggled.connect(self.formula_bar_container.setVisible)
+        view_menu.addAction(self.formula_bar_action)
+
+        insert_row_action = self._create_action(
+            "Insert Row Above", self.insert_row, QStyle.SP_ArrowDown
+        )
+        insert_column_action = self._create_action(
+            "Insert Column Left", self.insert_column, QStyle.SP_ArrowRight
+        )
+        insert_menu.addActions((insert_row_action, insert_column_action))
+
+        toolbar = QToolBar("Spreadsheet")
+        toolbar.setMovable(False)
+        toolbar.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        self.addToolBar(toolbar)
+        for action in (
+            new_action,
+            open_action,
+            save_action,
+            None,
+            cut_action,
+            copy_action,
+            paste_action,
+            None,
+            insert_row_action,
+            insert_column_action,
+        ):
+            if action is None:
+                toolbar.addSeparator()
+            else:
+                toolbar.addAction(action)
+
+    def _create_action(self, text, callback, icon, shortcut=None):
+        action = QAction(self.style().standardIcon(icon), text, self)
+        action.triggered.connect(callback)
+        if shortcut is not None:
+            action.setShortcut(shortcut)
+        return action
+
     def current_coord(self):
         row, col = self.table.currentRow(), self.table.currentColumn()
-        return f"{chr(65 + max(col, 0))}{max(row, 0) + 1}"
+        return f"{self.column_label(max(col, 0))}{max(row, 0) + 1}"
+
+    @staticmethod
+    def column_label(column):
+        label = ""
+        while column >= 0:
+            label = chr(column % 26 + 65) + label
+            column = column // 26 - 1
+        return label
 
     def on_cell_changed(self, row, col, *_):
-        self.coord_label.setText(f"{chr(65 + col)}{row + 1}")
+        self.coord_label.setText(f"{self.column_label(col)}{row + 1}")
         item = self.table.item(row, col)
         self.formula_bar.setText(item.text() if item else "")
 
@@ -216,35 +337,107 @@ class SheetWithKeyboard(QMainWindow):
         self.commit_formula_bar()
         self.formula_bar.setFocus()
 
-    def handle_virtual_key(self, key):
-        row, col = self.table.currentRow(), self.table.currentColumn()
-        if row < 0 or col < 0:
-            return
+    def new_sheet(self):
+        self.table.clearContents()
+        self.formula_bar.clear()
+        self.table.setCurrentCell(0, 0)
 
-        moves = {"←": (0, -1), "→": (0, 1), "↑": (-1, 0), "↓": (1, 0)}
-        if key in moves:
-            dr, dc = moves[key]
-            self.table.setCurrentCell(
-                max(0, min(self.table.rowCount() - 1, row + dr)),
-                max(0, min(self.table.columnCount() - 1, col + dc)),
+    def open_csv(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open Spreadsheet", "", "CSV files (*.csv);;All files (*)"
+        )
+        if not path:
+            return
+        try:
+            with open(path, newline="", encoding="utf-8-sig") as file:
+                rows = list(csv.reader(file))
+            self.new_sheet()
+            self.table.setRowCount(max(self.table.rowCount(), len(rows)))
+            column_count = max((len(row) for row in rows), default=0)
+            self.table.setColumnCount(max(self.table.columnCount(), column_count))
+            self.table.setHorizontalHeaderLabels(
+                [self.column_label(index) for index in range(self.table.columnCount())]
             )
-        elif key == "Bksp":
-            cursor = self.formula_bar.cursorPosition()
-            if self.formula_bar.hasSelectedText():
-                self.formula_bar.insert("")
-            elif cursor > 0:
-                self.formula_bar.setSelection(cursor - 1, 1)
-                self.formula_bar.insert("")
-            self.commit_formula_bar()
-            self.formula_bar.setFocus()
-        elif key == "Clear":
-            self.formula_bar.clear()
-            self.commit_formula_bar()
-            self.formula_bar.setFocus()
-        elif key == "Enter":
-            self.handle_enter()
-        elif key == "Tab":
-            self.table.setCurrentCell(row, min(self.table.columnCount() - 1, col + 1))
+            for row_index, row in enumerate(rows):
+                for column_index, value in enumerate(row):
+                    self.set_cell_text(row_index, column_index, value)
+        except (OSError, csv.Error, UnicodeError) as error:
+            QMessageBox.warning(self, "Open Spreadsheet", f"Could not open CSV file:\n{error}")
+
+    def save_csv(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save Spreadsheet", "", "CSV files (*.csv);;All files (*)"
+        )
+        if not path:
+            return
+        try:
+            with open(path, "w", newline="", encoding="utf-8") as file:
+                writer = csv.writer(file)
+                for row in range(self.table.rowCount()):
+                    writer.writerow([
+                        self.table.item(row, column).text()
+                        if self.table.item(row, column) is not None
+                        else ""
+                        for column in range(self.table.columnCount())
+                    ])
+        except (OSError, csv.Error) as error:
+            QMessageBox.warning(self, "Save Spreadsheet", f"Could not save CSV file:\n{error}")
+
+    def copy_cells(self):
+        selected_ranges = self.table.selectedRanges()
+        if selected_ranges:
+            selected = selected_ranges[0]
+            top, bottom = selected.topRow(), selected.bottomRow()
+            left, right = selected.leftColumn(), selected.rightColumn()
+        else:
+            top = bottom = self.table.currentRow()
+            left = right = self.table.currentColumn()
+        if top < 0 or left < 0:
+            return
+        text = "\n".join(
+            "\t".join(
+                self.table.item(row, column).text()
+                if self.table.item(row, column) is not None
+                else ""
+                for column in range(left, right + 1)
+            )
+            for row in range(top, bottom + 1)
+        )
+        QApplication.clipboard().setText(text)
+
+    def cut_cell(self):
+        self.copy_cells()
+        for item in self.table.selectedItems():
+            item.setText("")
+        if not self.table.selectedItems():
+            row, column = self.table.currentRow(), self.table.currentColumn()
+            if row >= 0 and column >= 0:
+                self.set_cell_text(row, column, "")
+
+    def paste_cells(self):
+        row, column = self.table.currentRow(), self.table.currentColumn()
+        if row < 0 or column < 0:
+            return
+        values = [line.split("\t") for line in QApplication.clipboard().text().splitlines()]
+        if not values:
+            return
+        self.table.setRowCount(max(self.table.rowCount(), row + len(values)))
+        column_count = max(len(line) for line in values)
+        self.table.setColumnCount(max(self.table.columnCount(), column + column_count))
+        for row_offset, line in enumerate(values):
+            for column_offset, value in enumerate(line):
+                self.set_cell_text(row + row_offset, column + column_offset, value)
+
+    def insert_row(self):
+        row = max(self.table.currentRow(), 0)
+        self.table.insertRow(row)
+
+    def insert_column(self):
+        column = max(self.table.currentColumn(), 0)
+        self.table.insertColumn(column)
+        self.table.setHorizontalHeaderLabels(
+            [self.column_label(index) for index in range(self.table.columnCount())]
+        )
 
     def handle_enter(self):
         self.commit_and_advance(
@@ -298,6 +491,11 @@ class SheetWithKeyboard(QMainWindow):
 
     def eventFilter(self, watched, event):
         if event.type() == QEvent.KeyPress:
+            side = self._joystick_side_for_key(event.key())
+            if side == "left":
+                self.joysticks.set_left(True)
+            elif side == "right":
+                self.joysticks.set_right(True)
             if (
                 event.key() in (Qt.Key_Return, Qt.Key_Enter)
                 and (watched is self.table or self.table.isAncestorOf(watched))
@@ -310,17 +508,37 @@ class SheetWithKeyboard(QMainWindow):
             if text:
                 self.keyboard.highlight_character(text)
                 self._highlight_timer.start(500)
-        elif event.type() == QEvent.KeyRelease and event.text():
-            self._highlight_timer.start(500)
+        elif event.type() == QEvent.KeyRelease:
+            side = self._joystick_side_for_key(event.key())
+            if side == "left":
+                self.joysticks.set_left(False)
+            elif side == "right":
+                self.joysticks.set_right(False)
+            if event.text():
+                self._highlight_timer.start(500)
         return super().eventFilter(watched, event)
+
+    @staticmethod
+    def _joystick_side_for_key(key):
+        if key in (Qt.Key_Backspace, Qt.Key_Control, Qt.Key_Delete, Qt.Key_Shift):
+            return "left"
+        if key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space, Qt.Key_Alt):
+            return "right"
+        return None
 
     def on_hid_report(self, value):
         if value in (16, 19):
             self.keyboard.set_active(None)
+            self.joysticks.set_left(False)
+            self.joysticks.set_right(False)
         elif value == 0:
             self.keyboard.set_active(0)
         elif 1 <= value <= 15:
             self.keyboard.set_active(value - 1)
+        elif value == 17:
+            self.joysticks.set_left(True)
+        elif value == 18:
+            self.joysticks.set_right(True)
         self._highlight_timer.start(500)
 
     def start_hid_listener(self, vid=None, pid=None, report_len=64, timeout_ms=500):
