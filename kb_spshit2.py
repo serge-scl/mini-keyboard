@@ -73,17 +73,17 @@ class PyramidKeyboard(QWidget):
 
         self.setStyleSheet("""
             QToolButton {
-                background: LightCyan2;
-                color: #dfe1e5;
+                background:  #d1eeee;
+                color: #1e1f22;
                 border: 1px solid #aeb8b8;
                 border-radius: 3px;
-                min-width: 28px;
-                min-height: 25px;
+                min-width: 15px;
+                min-height: 15px;
                 font-weight: bold;
             }
             QLabel {
-                background: LightCyan2;
-                color: #dfe1e5;
+                background:  #d1eeee;
+                color: #1e1f22;
                 border-radius: 3px;
             }
         """)
@@ -153,7 +153,7 @@ class JoystickFrame(QWidget):
         indicator = QLabel("x")
         indicator.setAlignment(Qt.AlignCenter)
         indicator.setMinimumSize(26, 24)
-        indicator.setStyleSheet("background: LightCyan2; color: black; border-radius: 3px;")
+        indicator.setStyleSheet("background:#d1eeee ; color: #1e1f22; border-radius: 3px;")
         return indicator
 
     def set_left(self, active):
@@ -171,7 +171,7 @@ class JoystickFrame(QWidget):
             )
         else:
             indicator.setText("x")
-            indicator.setStyleSheet("background: LightCyan2; color: black; border-radius: 3px;")
+            indicator.setStyleSheet("background: #d1eeee; color: #1e1f22; border-radius: 3px;")
 
 
 class SheetWithKeyboard(QMainWindow):
@@ -181,7 +181,7 @@ class SheetWithKeyboard(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Sheet + Pyramid Keyboard")
-        self.resize(1100, 780)
+        self.resize(500, 780)
         self._hid_stop = threading.Event()
         self._highlight_timer = QTimer(self)
         self._highlight_timer.setSingleShot(True)
