@@ -180,6 +180,15 @@ class SheetWithKeyboard(QMainWindow):
 
     def __init__(self):
         super().__init__()
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setStyleSheet("""
+            QMainWindow {
+                background-color: rgba(30, 31, 34, 64);
+            }
+            QWidget#windowContent {
+                background-color: rgba(30, 31, 34, 64);
+            }
+        """)
         self.setWindowTitle("Sheet + Pyramid Keyboard")
         self.resize(500, 780)
         self._hid_stop = threading.Event()
@@ -212,6 +221,7 @@ class SheetWithKeyboard(QMainWindow):
         self._build_spreadsheet_menus()
 
         content = QWidget()
+        content.setObjectName("windowContent")
         content_layout = QVBoxLayout(content)
         content_layout.setContentsMargins(8, 6, 8, 8)
         content_layout.setSpacing(6)
