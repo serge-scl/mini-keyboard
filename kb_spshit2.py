@@ -197,8 +197,8 @@ class SheetWithKeyboard(QMainWindow):
         self.formula_bar_container = QWidget()
         self.formula_bar_container.setLayout(top_bar)
 
-        self.table = QTableWidget(20, 10)
-        self.table.setHorizontalHeaderLabels([self.column_label(i) for i in range(10)])
+        self.table = QTableWidget(40, 15)
+        self.table.setHorizontalHeaderLabels([self.column_label(i) for i in range(15)])
         self.table.setCurrentCell(0, 0)
         self.table.currentCellChanged.connect(self.on_cell_changed)
         self.table.itemChanged.connect(self.on_item_changed)
